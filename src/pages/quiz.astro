@@ -1,0 +1,49 @@
+---
+import Layout from '../layouts/Layout.astro';
+import Quiz from '../components/Quiz.astro';
+import { getCollection } from 'astro:content';
+
+// Parse markdown table to extract words
+function parseTableFromMarkdown(body: string): { english: string; german: string }[] {
+  const lines = body.split('\n');
+  const words: { english: string; german: string }[] = [];
+  
+  for (const line of lines) {
+    // Skip empty lines, header row, and separator row
+    if (!line.trim()) continue;
+    if (line.toLowerCase().includes('english') && line.toLowerCase().includes('german')) continue;
+    if (/^\s*\|[\s-|]+\|\s*$/.test(line)) continue;
+    
+    // Parse table row: | english | german |
+    const cells = line.split('|').map(cell => cell.trim()).filter(cell => cell);
+    if (cells.length >= 2) {
+      words.push({
+        english: cells[0],
+        german: cells[1]
+      });
+    }
+  }
+  
+  return words;
+}
+
+// Get the lesson content
+const lessons = await getCollection('lessons');
+const lesson = lessons[0]; // Get first lesson for now
+
+const words = lesson ? parseTableFromMarkdown(lesson.body) : [];
+const lessonTitle = lesson?.data.title || 'Vocabulary Quiz';
+---
+
+<Layout title={`${lessonTitle} - Vocabulary Quiz`}>
+  <div class="mb-6">
+    <a href="/" class="text-indigo-600 hover:text-indigo-800 font-medium inline-flex items-center gap-1">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+      </svg>
+      Back to Home
+    </a>
+  </div>
+  
+  <Quiz words={words} lessonTitle={lessonTitle} />
+</Layout>

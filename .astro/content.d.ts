@@ -162,7 +162,17 @@ declare module 'astro:content' {
 	};
 
 	type DataEntryMap = {
-		"vocabulary": Record<string, {
+		"lessons": Record<string, {
+  id: string;
+  render(): Render[".md"];
+  slug: string;
+  body: string;
+  collection: "lessons";
+  data: InferEntrySchema<"lessons">;
+  rendered?: RenderedContent;
+  filePath?: string;
+}>;
+"vocabulary": Record<string, {
   id: string;
   render(): Render[".md"];
   slug: string;

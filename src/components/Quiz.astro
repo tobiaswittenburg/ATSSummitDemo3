@@ -1,0 +1,283 @@
+---
+interface Word {
+  english: string;
+  german: string;
+}
+
+interface Props {
+  words: Word[];
+  lessonTitle: string;
+}
+
+const { words, lessonTitle } = Astro.props;
+---
+
+<div id="quiz-container" class="max-w-2xl mx-auto">
+  <!-- Quiz Active State -->
+  <div id="quiz-active" class="bg-white rounded-lg shadow-md p-6 md:p-8">
+    <div class="flex justify-between items-center mb-6">
+      <h2 class="text-xl md:text-2xl font-semibold text-indigo-900">{lessonTitle}</h2>
+      <div class="text-right">
+        <span class="text-sm text-gray-500">Score</span>
+        <p class="text-2xl font-bold text-indigo-600"><span id="score">0</span>/<span id="total">0</span></p>
+      </div>
+    </div>
+
+    <div class="mb-6">
+      <span class="text-sm text-gray-500">Question <span id="current-question">1</span> of <span id="question-count">10</span></span>
+      <div class="w-full bg-gray-200 rounded-full h-2 mt-2">
+        <div id="progress-bar" class="bg-indigo-600 h-2 rounded-full transition-all duration-300" style="width: 10%"></div>
+      </div>
+    </div>
+
+    <div class="text-center mb-8">
+      <p class="text-sm text-gray-500 mb-2">Translate this German word:</p>
+      <p id="german-word" class="text-3xl md:text-4xl font-bold text-gray-800 mb-6">—</p>
+      
+      <input 
+        type="text" 
+        id="answer-input" 
+        class="w-full px-4 py-3 text-lg border-2 border-gray-300 rounded-lg focus:border-indigo-500 focus:outline-none transition-colors"
+        placeholder="Type the English word..."
+        autocomplete="off"
+        autocapitalize="off"
+      />
+      
+      <div id="feedback" class="mt-4 h-8 text-lg font-medium"></div>
+    </div>
+
+    <button 
+      id="next-btn"
+      class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200 text-lg"
+    >
+      Check Answer
+    </button>
+  </div>
+
+  <!-- Results State -->
+  <div id="quiz-results" class="hidden">
+    <div class="bg-white rounded-lg shadow-md p-6 md:p-8 text-center mb-6">
+      <h2 class="text-2xl md:text-3xl font-bold text-indigo-900 mb-4">Quiz Complete! 🎉</h2>
+      <p class="text-5xl font-bold text-indigo-600 mb-2"><span id="final-score">0</span>/<span id="final-total">10</span></p>
+      <p id="score-message" class="text-gray-600 text-lg"></p>
+    </div>
+
+    <div id="wrong-words-section" class="hidden bg-white rounded-lg shadow-md p-6 md:p-8 mb-6">
+      <h3 class="text-xl font-semibold text-red-600 mb-4">Words to Practice</h3>
+      <ul id="wrong-words-list" class="space-y-3"></ul>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-4">
+      <button 
+        id="practice-wrong-btn"
+        class="hidden flex-1 bg-orange-500 hover:bg-orange-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200"
+      >
+        Practice Wrong Words
+      </button>
+      <button 
+        id="restart-btn"
+        class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors duration-200"
+      >
+        Start New Quiz
+      </button>
+      <a 
+        href="/"
+        class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-semibold py-3 px-6 rounded-lg transition-colors duration-200 text-center"
+      >
+        Back to Home
+      </a>
+    </div>
+  </div>
+
+  <!-- No Words State -->
+  <div id="no-words" class="hidden bg-white rounded-lg shadow-md p-6 md:p-8 text-center">
+    <p class="text-gray-500 text-lg mb-4">No vocabulary words available for this lesson yet.</p>
+    <a href="/" class="text-indigo-600 hover:text-indigo-800 font-medium">← Back to Home</a>
+  </div>
+</div>
+
+<script define:vars={{ words }}>
+  // Fisher-Yates shuffle algorithm
+  function shuffle(array) {
+    const shuffled = [...array];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
+  }
+
+  // Check if answer is correct (supports comma-separated alternatives)
+  function checkAnswer(userAnswer, correctAnswer) {
+    const userTrimmed = userAnswer.trim().toLowerCase();
+    const alternatives = correctAnswer.split(',').map(alt => alt.trim().toLowerCase());
+    return alternatives.includes(userTrimmed);
+  }
+
+  // Quiz State
+  let allWords = words || [];
+  let quizWords = [];
+  let currentIndex = 0;
+  let score = 0;
+  let wrongWords = [];
+  let answered = false;
+  let maxQuestions = 10;
+
+  // DOM Elements
+  const quizActive = document.getElementById('quiz-active');
+  const quizResults = document.getElementById('quiz-results');
+  const noWordsDiv = document.getElementById('no-words');
+  const germanWordEl = document.getElementById('german-word');
+  const answerInput = document.getElementById('answer-input');
+  const nextBtn = document.getElementById('next-btn');
+  const feedbackEl = document.getElementById('feedback');
+  const scoreEl = document.getElementById('score');
+  const totalEl = document.getElementById('total');
+  const currentQuestionEl = document.getElementById('current-question');
+  const questionCountEl = document.getElementById('question-count');
+  const progressBar = document.getElementById('progress-bar');
+  const finalScoreEl = document.getElementById('final-score');
+  const finalTotalEl = document.getElementById('final-total');
+  const scoreMessageEl = document.getElementById('score-message');
+  const wrongWordsSection = document.getElementById('wrong-words-section');
+  const wrongWordsList = document.getElementById('wrong-words-list');
+  const practiceWrongBtn = document.getElementById('practice-wrong-btn');
+  const restartBtn = document.getElementById('restart-btn');
+
+  function initQuiz(wordSet = null) {
+    const wordsToUse = wordSet || allWords;
+    
+    if (wordsToUse.length === 0) {
+      quizActive.classList.add('hidden');
+      quizResults.classList.add('hidden');
+      noWordsDiv.classList.remove('hidden');
+      return;
+    }
+
+    // Reset state
+    quizWords = shuffle(wordsToUse).slice(0, maxQuestions);
+    currentIndex = 0;
+    score = 0;
+    wrongWords = [];
+    answered = false;
+
+    // Update UI
+    const questionCount = quizWords.length;
+    questionCountEl.textContent = questionCount;
+    totalEl.textContent = questionCount;
+    scoreEl.textContent = '0';
+
+    // Show quiz, hide results
+    quizActive.classList.remove('hidden');
+    quizResults.classList.add('hidden');
+    noWordsDiv.classList.add('hidden');
+
+    showQuestion();
+  }
+
+  function showQuestion() {
+    if (currentIndex >= quizWords.length) {
+      showResults();
+      return;
+    }
+
+    const word = quizWords[currentIndex];
+    germanWordEl.textContent = word.german;
+    answerInput.value = '';
+    answerInput.disabled = false;
+    answerInput.focus();
+    feedbackEl.textContent = '';
+    feedbackEl.className = 'mt-4 h-8 text-lg font-medium';
+    nextBtn.textContent = 'Check Answer';
+    answered = false;
+
+    // Update progress
+    currentQuestionEl.textContent = currentIndex + 1;
+    const progress = ((currentIndex + 1) / quizWords.length) * 100;
+    progressBar.style.width = `${progress}%`;
+  }
+
+  function checkCurrentAnswer() {
+    if (answered) {
+      // Move to next question
+      currentIndex++;
+      showQuestion();
+      return;
+    }
+
+    const userAnswer = answerInput.value;
+    const currentWord = quizWords[currentIndex];
+    const isCorrect = checkAnswer(userAnswer, currentWord.english);
+
+    answered = true;
+    answerInput.disabled = true;
+
+    if (isCorrect) {
+      score++;
+      scoreEl.textContent = score;
+      feedbackEl.textContent = '✓ Correct!';
+      feedbackEl.className = 'mt-4 h-8 text-lg font-medium text-green-600';
+    } else {
+      wrongWords.push(currentWord);
+      const correctAnswers = currentWord.english.split(',').map(a => a.trim()).join(' / ');
+      feedbackEl.textContent = `✗ Correct: ${correctAnswers}`;
+      feedbackEl.className = 'mt-4 h-8 text-lg font-medium text-red-600';
+    }
+
+    nextBtn.textContent = currentIndex < quizWords.length - 1 ? 'Next Word' : 'See Results';
+  }
+
+  function showResults() {
+    quizActive.classList.add('hidden');
+    quizResults.classList.remove('hidden');
+
+    const total = quizWords.length;
+    finalScoreEl.textContent = score;
+    finalTotalEl.textContent = total;
+
+    const percentage = Math.round((score / total) * 100);
+    if (percentage === 100) {
+      scoreMessageEl.textContent = 'Perfect! Outstanding work! 🌟';
+    } else if (percentage >= 80) {
+      scoreMessageEl.textContent = 'Great job! Keep it up! 👏';
+    } else if (percentage >= 60) {
+      scoreMessageEl.textContent = 'Good effort! Practice makes perfect! 💪';
+    } else {
+      scoreMessageEl.textContent = 'Keep practicing, you\'ll get there! 📚';
+    }
+
+    // Show wrong words if any
+    if (wrongWords.length > 0) {
+      wrongWordsSection.classList.remove('hidden');
+      practiceWrongBtn.classList.remove('hidden');
+      wrongWordsList.innerHTML = wrongWords.map(word => {
+        const alternatives = word.english.split(',').map(a => a.trim()).join(' / ');
+        return `<li class="flex justify-between items-center p-3 bg-red-50 rounded-lg">
+          <span class="font-medium text-gray-800">${word.german}</span>
+          <span class="text-indigo-600">${alternatives}</span>
+        </li>`;
+      }).join('');
+    } else {
+      wrongWordsSection.classList.add('hidden');
+      practiceWrongBtn.classList.add('hidden');
+    }
+  }
+
+  // Event Listeners
+  nextBtn.addEventListener('click', checkCurrentAnswer);
+
+  answerInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') {
+      checkCurrentAnswer();
+    }
+  });
+
+  restartBtn.addEventListener('click', () => initQuiz());
+
+  practiceWrongBtn.addEventListener('click', () => {
+    initQuiz(wrongWords);
+  });
+
+  // Initialize quiz
+  initQuiz();
+</script>
